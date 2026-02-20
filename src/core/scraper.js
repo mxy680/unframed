@@ -2,14 +2,9 @@ import puppeteer from 'puppeteer';
 import pLimit from 'p-limit';
 import { resolve, join } from 'path';
 import { discoverPages } from './discovery.js';
-import { renderPage } from './renderer.js';
-import { cleanHtml } from './cleaner.js';
-import { setupAnimationCapture, captureAnimations } from './animations.js';
-import { downloadAssets } from './assets.js';
-import { rewriteAllUrls } from './rewriter.js';
+import { rewriteHtml } from './rewriter.js';
 import { urlToFilePath } from '../utils/url.js';
 import { writeFile, ensureDir } from '../utils/fs.js';
-import { DEFAULTS } from '../constants.js';
 
 export async function scrape(options) {
   const {
@@ -17,9 +12,7 @@ export async function scrape(options) {
     output,
     concurrency,
     timeout,
-    assets: downloadAssetsFlag,
     singlePage,
-    noAnimations,
     viewport,
     logger,
   } = options;
@@ -30,12 +23,18 @@ export async function scrape(options) {
   const spinner = logger.spinner('Launching browser...');
   let browser;
 
-  const stats = { pages: 0, totalPages: 0, assets: 0, warnings: 0 };
+  const stats = { pages: 0, totalPages: 0, warnings: 0 };
 
   try {
     browser = await puppeteer.launch({
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-web-security',
+        '--disable-features=VizDisplayCompositor',
+      ],
     });
 
     spinner.text = 'Discovering pages...';
@@ -52,11 +51,16 @@ export async function scrape(options) {
     stats.totalPages = pageUrls.length;
     spinner.succeed(`Discovered ${pageUrls.length} page(s)`);
 
+    // Build filename mapping: pathname -> local filename
+    const siteOrigin = new URL(url).origin;
+    const pathToFilename = new Map();
+    for (const u of pageUrls) {
+      const { pathname } = new URL(u);
+      pathToFilename.set(pathname, urlToFilePath(u, url));
+    }
+
     // Render pages concurrently
     const limit = pLimit(concurrency);
-    const assetMap = new Map(); // url -> { dir, filename }
-    const writtenFiles = []; // { filePath, outputPath }
-
     const renderSpinner = logger.spinner(`Rendering 0/${pageUrls.length} pages...`);
     let rendered = 0;
 
@@ -65,43 +69,35 @@ export async function scrape(options) {
         limit(async () => {
           try {
             const page = await browser.newPage();
-            const wantAnimations = !noAnimations;
 
-            if (wantAnimations) {
-              await setupAnimationCapture(page);
-            }
-
-            // renderPage scrolls slowly when capturing animations so
-            // entrance animations have time to trigger and settle.
-            await renderPage(page, pageUrl, {
-              viewport, timeout, logger,
-              captureAnimations: wantAnimations,
+            await page.setViewport({
+              width: viewport.width,
+              height: viewport.height,
+              deviceScaleFactor: 1,
             });
 
-            // captureAnimations stamps data-uf-* attributes on the live DOM,
-            // so page.content() must come AFTER to capture them in the HTML.
-            let animData = null;
-            if (wantAnimations) {
-              animData = await captureAnimations(page, logger);
-            }
+            await page.goto(pageUrl, {
+              waitUntil: 'networkidle0',
+              timeout,
+            });
 
-            const html = await page.content();
+            // Give Framer time to settle animations/lazy code
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            // Grab the full rendered DOM as-is
+            const html = await page.evaluate(
+              () => document.documentElement.outerHTML
+            );
+
             await page.close();
 
-            const { cleanedHtml, discoveredAssets } = cleanHtml(html, pageUrl, url, animData);
-
-            // Collect assets
-            for (const [assetUrl, assetInfo] of discoveredAssets) {
-              if (!assetMap.has(assetUrl)) {
-                assetMap.set(assetUrl, assetInfo);
-              }
-            }
+            // Minimal rewrite: strip badge, rewrite links
+            const rewritten = rewriteHtml(html, siteOrigin, pathToFilename);
 
             // Write HTML
             const relativePath = urlToFilePath(pageUrl, url);
             const outputPath = join(outputDir, relativePath);
-            await writeFile(outputPath, cleanedHtml);
-            writtenFiles.push({ relativePath, outputPath });
+            await writeFile(outputPath, '<!DOCTYPE html>\n<html ' + rewritten.slice(rewritten.indexOf('<html') + 5));
 
             stats.pages++;
             rendered++;
@@ -116,27 +112,11 @@ export async function scrape(options) {
 
     renderSpinner.succeed(`Rendered ${stats.pages}/${stats.totalPages} pages`);
 
-    // Download assets
-    if (downloadAssetsFlag && assetMap.size > 0) {
-      const assetSpinner = logger.spinner(`Downloading ${assetMap.size} assets...`);
-      const downloadResult = await downloadAssets(assetMap, outputDir, logger);
-      stats.assets = downloadResult.downloaded;
-      stats.warnings += downloadResult.failed;
-      assetSpinner.succeed(`Downloaded ${stats.assets}/${assetMap.size} assets`);
-    }
-
-    // Rewrite URLs in all HTML files
-    if (downloadAssetsFlag && assetMap.size > 0) {
-      const rewriteSpinner = logger.spinner('Rewriting URLs...');
-      await rewriteAllUrls(writtenFiles, assetMap, url);
-      rewriteSpinner.succeed('URLs rewritten to local paths');
-    }
-
     // Summary
     console.log('');
     logger.success(
-      `Done! ${stats.pages} of ${stats.totalPages} pages processed. ` +
-      `${stats.assets} assets downloaded. ${stats.warnings} warning(s).`
+      `Done! ${stats.pages} of ${stats.totalPages} pages converted. ` +
+      `${stats.warnings} warning(s).`
     );
     logger.info(`Output: ${outputDir}`);
   } finally {

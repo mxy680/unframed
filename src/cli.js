@@ -9,15 +9,13 @@ export function run() {
 
   program
     .name('unframed')
-    .description('Convert Framer websites to clean, static HTML')
+    .description('Convert Framer websites to identical static HTML copies')
     .version(VERSION)
     .argument('<url>', 'Framer site URL to convert')
     .option('-o, --output <dir>', 'Output directory', DEFAULTS.output)
     .option('-c, --concurrency <n>', 'Max concurrent page renders', parseInt, DEFAULTS.concurrency)
     .option('-t, --timeout <ms>', 'Per-page timeout in milliseconds', parseInt, DEFAULTS.timeout)
-    .option('--no-assets', 'Skip downloading images and fonts')
     .option('--single-page', 'Only convert the given URL', false)
-    .option('--no-animations', 'Skip capturing hover, appear, and scroll animations')
     .option('--viewport <WxH>', 'Browser viewport size', `${DEFAULTS.viewport.width}x${DEFAULTS.viewport.height}`)
     .option('--verbose', 'Enable debug logging', false)
     .action(async (url, options) => {
@@ -32,9 +30,7 @@ export function run() {
           output: options.output,
           concurrency: options.concurrency,
           timeout: options.timeout,
-          assets: options.assets,
           singlePage: options.singlePage,
-          noAnimations: !options.animations,
           viewport,
           verbose: options.verbose,
           logger,
