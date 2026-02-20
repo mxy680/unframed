@@ -19,7 +19,14 @@ export const DEFAULTS = {
 
 export const FRAMER_SELECTORS = {
   badge: '#__framer-badge-container, [id*="framer-badge"]',
+  editorBar: '#__framer-editorbar, iframe[id*="framer-editorbar"]',
   dataAttributes: /^data-framer-/,
+  framerMeta: [
+    'meta[name="framer-search-index"]',
+    'meta[name="framer-search-index-fallback"]',
+    'meta[name="framer-html-plugin"]',
+    'meta[name="generator"][content*="Framer"]',
+  ],
 };
 
 export const ASSET_DIRS = {

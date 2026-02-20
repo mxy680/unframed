@@ -67,16 +67,35 @@ function rewriteHtml(html, relativePath, assetMap, baseUrl) {
     if (localPath) $(el).attr('content', localPath);
   });
 
-  // Rewrite internal links to static paths
+  // Rewrite favicon/icon hrefs
+  $('link[rel="icon"][href], link[rel="apple-touch-icon"][href], link[rel="shortcut icon"][href]').each((_, el) => {
+    const href = $(el).attr('href');
+    const localPath = resolveAssetPath(href, assetMap, prefix);
+    if (localPath) $(el).attr('href', localPath);
+  });
+
+  // Rewrite internal links to static paths (preserve hash fragments)
   $('a[href]').each((_, el) => {
     const href = $(el).attr('href');
-    if (href && isSameOrigin(href, baseUrl)) {
-      try {
-        const targetPath = urlToFilePath(href, baseUrl);
-        $(el).attr('href', `${prefix}/${targetPath}`);
-      } catch {
-        // Leave as-is if we can't parse
+    if (!href || !isSameOrigin(href, baseUrl)) return;
+    try {
+      const parsed = new URL(href, baseUrl);
+      const hash = parsed.hash || '';
+      // Strip hash before computing file path
+      parsed.hash = '';
+      const cleanUrl = parsed.href.replace(/\/$/, '');
+      const baseClean = baseUrl.replace(/\/$/, '');
+      // Same-page hash link — keep as just the hash
+      if (cleanUrl === baseClean || cleanUrl === new URL(baseUrl).origin) {
+        if (hash) {
+          $(el).attr('href', hash);
+          return;
+        }
       }
+      const targetPath = urlToFilePath(cleanUrl, baseUrl);
+      $(el).attr('href', `${prefix}/${targetPath}${hash}`);
+    } catch {
+      // Leave as-is if we can't parse
     }
   });
 

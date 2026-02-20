@@ -10,8 +10,9 @@ export function cleanHtml(html, pageUrl, baseUrl) {
   const $ = cheerio.load(html);
   const discoveredAssets = new Map();
 
-  // 1. Remove Framer badge
+  // 1. Remove Framer badge and editor bar iframe
   $(FRAMER_SELECTORS.badge).remove();
+  $(FRAMER_SELECTORS.editorBar).remove();
 
   // 2. Remove scripts (keep JSON-LD structured data)
   $('script').each((_, el) => {
@@ -21,12 +22,12 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     }
   });
 
-  // 3. Strip data-framer-* attributes
+  // 3. Strip data-framer-* and data-redirect-timezone attributes
   $('*').each((_, el) => {
     const attribs = $(el).attr();
     if (attribs) {
       for (const attr of Object.keys(attribs)) {
-        if (FRAMER_SELECTORS.dataAttributes.test(attr)) {
+        if (FRAMER_SELECTORS.dataAttributes.test(attr) || attr === 'data-redirect-timezone') {
           $(el).removeAttr(attr);
         }
       }
@@ -36,7 +37,20 @@ export function cleanHtml(html, pageUrl, baseUrl) {
   // 4. Clean head — remove modulepreload, preload scripts, Framer-specific meta
   $('link[rel="modulepreload"]').remove();
   $('link[as="script"]').remove();
-  $('meta[name="generator"][content*="Framer"]').remove();
+  for (const selector of FRAMER_SELECTORS.framerMeta) {
+    $(selector).remove();
+  }
+
+  // 4b. Remove Framer editor bar styles
+  $('style').each((_, el) => {
+    const css = $(el).html();
+    if (css && css.includes('#__framer-editorbar')) {
+      $(el).remove();
+    }
+  });
+
+  // 4c. Remove Framer HTML comments
+  removeFramerComments($);
 
   // 5. Discover assets
   // Images from src
@@ -99,6 +113,14 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     }
   });
 
+  // Favicons and apple-touch-icon
+  $('link[rel="icon"][href], link[rel="apple-touch-icon"][href], link[rel="shortcut icon"][href]').each((_, el) => {
+    const href = $(el).attr('href');
+    if (href && isAssetUrl(href)) {
+      collectAsset(discoveredAssets, href);
+    }
+  });
+
   // 6. Consolidate repeated inline styles
   consolidateStyles($);
 
@@ -152,6 +174,28 @@ function extractUrlsFromCss(css) {
     urls.push(match[1]);
   }
   return urls;
+}
+
+function removeFramerComments($) {
+  // Cheerio exposes comment nodes as type 'comment'
+  const root = $.root();
+  root.find('*').contents().filter(function () {
+    return this.type === 'comment';
+  }).each((_, node) => {
+    const text = node.data || '';
+    if (/framer|Published\s/i.test(text)) {
+      $(node).remove();
+    }
+  });
+  // Also check top-level comments (direct children of root)
+  root.contents().filter(function () {
+    return this.type === 'comment';
+  }).each((_, node) => {
+    const text = node.data || '';
+    if (/framer|Published\s/i.test(text)) {
+      $(node).remove();
+    }
+  });
 }
 
 function consolidateStyles($) {
