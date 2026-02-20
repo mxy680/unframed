@@ -121,8 +121,8 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     }
   });
 
-  // 6. Consolidate repeated inline styles
-  consolidateStyles($);
+  // 6. Remove Framer SVG sprite container (hidden, adds to page height)
+  $('#svg-templates').remove();
 
   // 7. Clean empty wrappers (divs with no content, no attributes)
   $('div').each((_, el) => {
@@ -198,41 +198,3 @@ function removeFramerComments($) {
   });
 }
 
-function consolidateStyles($) {
-  const styleCount = new Map();
-
-  $('[style]').each((_, el) => {
-    const style = $(el).attr('style');
-    if (style) {
-      const count = styleCount.get(style) || 0;
-      styleCount.set(style, count + 1);
-    }
-  });
-
-  const repeatedStyles = new Map();
-  let classIndex = 0;
-  for (const [style, count] of styleCount) {
-    if (count >= 3) {
-      repeatedStyles.set(style, `uf-s${classIndex++}`);
-    }
-  }
-
-  if (repeatedStyles.size === 0) return;
-
-  let css = '\n';
-  for (const [style, className] of repeatedStyles) {
-    css += `.${className} { ${style} }\n`;
-  }
-
-  $('head').append(`<style>${css}</style>`);
-
-  $('[style]').each((_, el) => {
-    const style = $(el).attr('style');
-    const className = repeatedStyles.get(style);
-    if (className) {
-      $(el).removeAttr('style');
-      const existing = $(el).attr('class') || '';
-      $(el).attr('class', (existing ? existing + ' ' : '') + className);
-    }
-  });
-}
