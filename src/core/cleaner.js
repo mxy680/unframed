@@ -215,30 +215,15 @@ function injectInteractivityScript($) {
   document.querySelectorAll('[data-uf-faq-item]').forEach(function(item) {
     var answer = item.querySelector('[data-uf-faq-answer]');
     if (!answer) return;
-    /* Start collapsed */
-    var answerHeight = answer.scrollHeight;
-    answer.style.overflow = 'hidden';
-    answer.style.transition = 'max-height 0.3s ease, opacity 0.3s ease';
-    answer.style.maxHeight = '0px';
-    answer.style.opacity = '0';
+    /* Start collapsed — display:none so flex gap doesn't add height */
+    answer.style.display = 'none';
     var expanded = false;
     var arrow = item.querySelector('[data-uf-faq-arrow]');
-    if (arrow) {
-      arrow.style.transition = 'transform 0.3s ease';
-    }
     item.style.cursor = 'pointer';
     item.addEventListener('click', function() {
       expanded = !expanded;
-      if (expanded) {
-        answerHeight = answer.scrollHeight;
-        answer.style.maxHeight = answerHeight + 'px';
-        answer.style.opacity = '1';
-        if (arrow) arrow.style.transform = 'rotate(90deg)';
-      } else {
-        answer.style.maxHeight = '0px';
-        answer.style.opacity = '0';
-        if (arrow) arrow.style.transform = 'rotate(0deg)';
-      }
+      answer.style.display = expanded ? '' : 'none';
+      if (arrow) arrow.style.transform = expanded ? 'rotate(90deg)' : '';
     });
   });` : ''}
 
