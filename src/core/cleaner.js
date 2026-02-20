@@ -227,6 +227,33 @@ function injectInteractivityScript($) {
     });
   });` : ''}
 
+  /* Button hover press effect — neo-brutalist shadow reduction + translate */
+  document.querySelectorAll('a, button, [data-uf-faq-item]').forEach(function(el) {
+    var s = window.getComputedStyle(el);
+    var shadow = s.boxShadow;
+    if (!shadow || shadow === 'none') return;
+    /* Parse the shadow offset to calculate hover reduction */
+    var m = shadow.match(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px/);
+    if (!m) return;
+    var ox = parseFloat(m[1]);
+    var oy = parseFloat(m[2]);
+    if (ox === 0 && oy === 0) return;
+    var hx = Math.round(ox / 2);
+    var hy = Math.round(oy / 2);
+    var dx = ox - hx;
+    var dy = oy - hy;
+    var hoverShadow = shadow.replace(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px/, hx + 'px ' + hy + 'px');
+    el.style.transition = 'box-shadow 0.15s ease, transform 0.15s ease';
+    el.addEventListener('mouseenter', function() {
+      el.style.boxShadow = hoverShadow;
+      el.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+    });
+    el.addEventListener('mouseleave', function() {
+      el.style.boxShadow = shadow;
+      el.style.transform = '';
+    });
+  });
+
   /* Scroll-reveal animations */
   var style = document.createElement('style');
   style.textContent = '.uf-reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; }';
