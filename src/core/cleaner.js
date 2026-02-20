@@ -26,12 +26,8 @@ export function cleanHtml(html, pageUrl, baseUrl, animData = null) {
   // 3a. Mark FAQ accordion elements with data-uf-* before stripping data-framer-*
   markFaqElements($);
 
-  // 3a-ii. Mark animated elements BEFORE stripping data-framer-*
-  if (animData) {
-    markAnimatedElements($, animData);
-  }
-
   // 3b. Strip data-framer-* and data-redirect-timezone attributes
+  // (data-uf-* attributes are already stamped on the live DOM by captureAnimations)
   $('*').each((_, el) => {
     const attribs = $(el).attr();
     if (attribs) {
@@ -192,53 +188,6 @@ function extractUrlsFromCss(css) {
   return urls;
 }
 
-function markAnimatedElements($, animData) {
-  // Mark appear elements by data-framer-appear-id
-  for (let i = 0; i < animData.appears.length; i++) {
-    const a = animData.appears[i];
-    const $el = $(`[data-framer-appear-id="${a.appearId}"]`);
-    if ($el.length) {
-      $el.attr('data-uf-appear', String(i));
-    }
-  }
-
-  // Mark hover elements by data-framer-name + class
-  for (let i = 0; i < animData.hovers.length; i++) {
-    const h = animData.hovers[i];
-    let $el;
-    if (h.framerName) {
-      $el = $(`[data-framer-name="${h.framerName}"]`);
-    }
-    if ((!$el || !$el.length) && h.className) {
-      // Match by first class from the className string
-      const firstClass = h.className.trim().split(/\s+/)[0];
-      if (firstClass) {
-        const escaped = firstClass.replace(/([.:#[\]()>+~,])/g, '\\$1');
-        $el = $(`.${escaped}`);
-      }
-    }
-    if ($el && $el.length) {
-      // Only mark the first match to avoid duplicates
-      $el.first().attr('data-uf-hover', String(i));
-    }
-  }
-
-  // Mark scroll elements by class
-  for (let i = 0; i < animData.scrolls.length; i++) {
-    const s = animData.scrolls[i];
-    if (s.className) {
-      const firstClass = s.className.trim().split(/\s+/)[0];
-      if (firstClass) {
-        const escaped = firstClass.replace(/[.:]/g, '\\$&');
-        const $el = $(`.${escaped}`);
-        if ($el.length) {
-          $el.first().attr('data-uf-scroll', String(i));
-        }
-      }
-    }
-  }
-}
-
 function markFaqElements($) {
   // Framer expanded FAQ items have data-framer-name="Open"
   // Structure: Open > wrapper(pm3del) > [header-row(retxf7), answer-row(1lvqxd3)]
@@ -261,7 +210,8 @@ function markFaqElements($) {
 function injectInteractivityScript($, animData) {
   const hasFaq = $('[data-uf-faq-item]').length > 0;
   const hasAnimations = animData &&
-    (animData.hovers.length > 0 || animData.appears.length > 0 || animData.scrolls.length > 0);
+    (animData.hovers.length > 0 || animData.appears.length > 0 ||
+     animData.scrolls.length > 0 || animData.marquees.length > 0);
 
   if (!hasFaq && !hasAnimations) return;
 
@@ -276,22 +226,35 @@ function injectInteractivityScript($, animData) {
     }
   }
 
-  // Inject FAQ accordion script
+  // Inject FAQ accordion with CSS transitions (max-height + opacity)
   if (hasFaq) {
+    const faqCss = `
+<style>
+[data-uf-faq-answer] { max-height: 0; overflow: hidden; transition: max-height 0.3s ease, opacity 0.3s ease; opacity: 0; }
+[data-uf-faq-answer].uf-faq-open { opacity: 1; }
+[data-uf-faq-arrow] { transition: transform 0.3s ease; }
+</style>`;
+    $('head').append(faqCss);
+
     const script = `
 <script>
 (function() {
-  /* Accordion toggle for FAQ components */
+  /* Accordion toggle for FAQ components — CSS transition version */
   document.querySelectorAll('[data-uf-faq-item]').forEach(function(item) {
     var answer = item.querySelector('[data-uf-faq-answer]');
     if (!answer) return;
-    answer.style.display = 'none';
     var expanded = false;
     var arrow = item.querySelector('[data-uf-faq-arrow]');
     item.style.cursor = 'pointer';
     item.addEventListener('click', function() {
       expanded = !expanded;
-      answer.style.display = expanded ? '' : 'none';
+      if (expanded) {
+        answer.style.maxHeight = answer.scrollHeight + 'px';
+        answer.classList.add('uf-faq-open');
+      } else {
+        answer.style.maxHeight = '0';
+        answer.classList.remove('uf-faq-open');
+      }
       if (arrow) arrow.style.transform = expanded ? 'rotate(90deg)' : '';
     });
   });

@@ -1,8 +1,12 @@
 /**
  * Render a page with Puppeteer, including auto-scrolling
  * to trigger lazy-loaded images.
+ *
+ * When captureAnimations is true, renderPage does NOT call page.content()
+ * — the caller is responsible for extracting HTML after animation capture
+ * has stamped data-uf-* attributes on the live DOM.
  */
-export async function renderPage(page, url, { viewport, timeout, logger }) {
+export async function renderPage(page, url, { viewport, timeout, logger, captureAnimations = false }) {
   logger.debug(`Rendering: ${url}`);
 
   await page.setViewport(viewport);
@@ -11,8 +15,8 @@ export async function renderPage(page, url, { viewport, timeout, logger }) {
     timeout,
   });
 
-  // Auto-scroll to trigger lazy-loaded images
-  await autoScroll(page);
+  // Auto-scroll to trigger lazy-loaded images (slow when capturing animations)
+  await autoScroll(page, captureAnimations);
 
   // Wait a moment for any final images to load
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1000)));
@@ -34,8 +38,11 @@ export async function renderPage(page, url, { viewport, timeout, logger }) {
   // Expand all Framer accordion/FAQ items to capture answer content
   await expandAccordions(page);
 
-  const html = await page.content();
-  return html;
+  // When not capturing animations, return HTML directly (legacy path)
+  if (!captureAnimations) {
+    return await page.content();
+  }
+  // Otherwise return nothing — caller will get HTML after captureAnimations()
 }
 
 async function expandAccordions(page) {
@@ -62,11 +69,13 @@ async function expandAccordions(page) {
   }
 }
 
-async function autoScroll(page) {
-  await page.evaluate(async () => {
+async function autoScroll(page, slow = false) {
+  const distance = slow ? 200 : 400;
+  const delay = slow ? 200 : 100;
+
+  await page.evaluate(async (distance, delay) => {
     await new Promise((resolve) => {
       let totalHeight = 0;
-      const distance = 400;
       const timer = setInterval(() => {
         const scrollHeight = document.body.scrollHeight;
         window.scrollBy(0, distance);
@@ -77,7 +86,7 @@ async function autoScroll(page) {
           window.scrollTo(0, 0);
           resolve();
         }
-      }, 100);
+      }, delay);
     });
-  });
+  }, distance, delay);
 }

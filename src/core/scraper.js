@@ -65,18 +65,27 @@ export async function scrape(options) {
         limit(async () => {
           try {
             const page = await browser.newPage();
+            const wantAnimations = !noAnimations;
 
-            if (!noAnimations) {
+            if (wantAnimations) {
               await setupAnimationCapture(page);
             }
 
-            const html = await renderPage(page, pageUrl, { viewport, timeout, logger });
+            // renderPage scrolls slowly when capturing animations so
+            // entrance animations have time to trigger and settle.
+            await renderPage(page, pageUrl, {
+              viewport, timeout, logger,
+              captureAnimations: wantAnimations,
+            });
 
+            // captureAnimations stamps data-uf-* attributes on the live DOM,
+            // so page.content() must come AFTER to capture them in the HTML.
             let animData = null;
-            if (!noAnimations) {
+            if (wantAnimations) {
               animData = await captureAnimations(page, logger);
             }
 
+            const html = await page.content();
             await page.close();
 
             const { cleanedHtml, discoveredAssets } = cleanHtml(html, pageUrl, url, animData);
