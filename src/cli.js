@@ -17,6 +17,7 @@ export function run() {
     .option('-t, --timeout <ms>', 'Per-page timeout in milliseconds', parseInt, DEFAULTS.timeout)
     .option('--no-assets', 'Skip downloading images and fonts')
     .option('--single-page', 'Only convert the given URL', false)
+    .option('--no-animations', 'Skip capturing hover, appear, and scroll animations')
     .option('--viewport <WxH>', 'Browser viewport size', `${DEFAULTS.viewport.width}x${DEFAULTS.viewport.height}`)
     .option('--verbose', 'Enable debug logging', false)
     .action(async (url, options) => {
@@ -33,6 +34,7 @@ export function run() {
           timeout: options.timeout,
           assets: options.assets,
           singlePage: options.singlePage,
+          noAnimations: !options.animations,
           viewport,
           verbose: options.verbose,
           logger,

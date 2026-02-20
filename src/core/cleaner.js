@@ -1,12 +1,13 @@
 import * as cheerio from 'cheerio';
 import { FRAMER_SELECTORS } from '../constants.js';
 import { getAssetFilename, getAssetDir } from '../utils/url.js';
+import { generateAnimationCode } from './animations.js';
 
 /**
  * Clean rendered HTML with Cheerio pipeline.
  * Returns cleaned HTML and a map of discovered asset URLs.
  */
-export function cleanHtml(html, pageUrl, baseUrl) {
+export function cleanHtml(html, pageUrl, baseUrl, animData = null) {
   const $ = cheerio.load(html);
   const discoveredAssets = new Map();
 
@@ -24,6 +25,11 @@ export function cleanHtml(html, pageUrl, baseUrl) {
 
   // 3a. Mark FAQ accordion elements with data-uf-* before stripping data-framer-*
   markFaqElements($);
+
+  // 3a-ii. Mark animated elements BEFORE stripping data-framer-*
+  if (animData) {
+    markAnimatedElements($, animData);
+  }
 
   // 3b. Strip data-framer-* and data-redirect-timezone attributes
   $('*').each((_, el) => {
@@ -148,8 +154,8 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     $('head').prepend('<meta name="viewport" content="width=device-width, initial-scale=1">');
   }
 
-  // 9. Inject FAQ accordion script (if needed)
-  injectInteractivityScript($);
+  // 9. Inject FAQ accordion script and animation code (if needed)
+  injectInteractivityScript($, animData);
 
   return {
     cleanedHtml: $.html(),
@@ -186,6 +192,53 @@ function extractUrlsFromCss(css) {
   return urls;
 }
 
+function markAnimatedElements($, animData) {
+  // Mark appear elements by data-framer-appear-id
+  for (let i = 0; i < animData.appears.length; i++) {
+    const a = animData.appears[i];
+    const $el = $(`[data-framer-appear-id="${a.appearId}"]`);
+    if ($el.length) {
+      $el.attr('data-uf-appear', String(i));
+    }
+  }
+
+  // Mark hover elements by data-framer-name + class
+  for (let i = 0; i < animData.hovers.length; i++) {
+    const h = animData.hovers[i];
+    let $el;
+    if (h.framerName) {
+      $el = $(`[data-framer-name="${h.framerName}"]`);
+    }
+    if ((!$el || !$el.length) && h.className) {
+      // Match by first class from the className string
+      const firstClass = h.className.trim().split(/\s+/)[0];
+      if (firstClass) {
+        const escaped = firstClass.replace(/([.:#[\]()>+~,])/g, '\\$1');
+        $el = $(`.${escaped}`);
+      }
+    }
+    if ($el && $el.length) {
+      // Only mark the first match to avoid duplicates
+      $el.first().attr('data-uf-hover', String(i));
+    }
+  }
+
+  // Mark scroll elements by class
+  for (let i = 0; i < animData.scrolls.length; i++) {
+    const s = animData.scrolls[i];
+    if (s.className) {
+      const firstClass = s.className.trim().split(/\s+/)[0];
+      if (firstClass) {
+        const escaped = firstClass.replace(/[.:]/g, '\\$&');
+        const $el = $(`.${escaped}`);
+        if ($el.length) {
+          $el.first().attr('data-uf-scroll', String(i));
+        }
+      }
+    }
+  }
+}
+
 function markFaqElements($) {
   // Framer expanded FAQ items have data-framer-name="Open"
   // Structure: Open > wrapper(pm3del) > [header-row(retxf7), answer-row(1lvqxd3)]
@@ -205,11 +258,27 @@ function markFaqElements($) {
   });
 }
 
-function injectInteractivityScript($) {
+function injectInteractivityScript($, animData) {
   const hasFaq = $('[data-uf-faq-item]').length > 0;
-  if (!hasFaq) return;
+  const hasAnimations = animData &&
+    (animData.hovers.length > 0 || animData.appears.length > 0 || animData.scrolls.length > 0);
 
-  const script = `
+  if (!hasFaq && !hasAnimations) return;
+
+  // Inject animation CSS
+  if (hasAnimations) {
+    const { css, script: animScript } = generateAnimationCode(animData);
+    if (css) {
+      $('head').append(`<style>${css}</style>`);
+    }
+    if (animScript) {
+      $('body').append(`<script>${animScript}</script>`);
+    }
+  }
+
+  // Inject FAQ accordion script
+  if (hasFaq) {
+    const script = `
 <script>
 (function() {
   /* Accordion toggle for FAQ components */
@@ -228,7 +297,8 @@ function injectInteractivityScript($) {
   });
 })();
 </script>`;
-  $('body').append(script);
+    $('body').append(script);
+  }
 }
 
 function removeFramerComments($) {

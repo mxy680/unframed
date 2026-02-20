@@ -4,6 +4,7 @@ import { resolve, join } from 'path';
 import { discoverPages } from './discovery.js';
 import { renderPage } from './renderer.js';
 import { cleanHtml } from './cleaner.js';
+import { setupAnimationCapture, captureAnimations } from './animations.js';
 import { downloadAssets } from './assets.js';
 import { rewriteAllUrls } from './rewriter.js';
 import { urlToFilePath } from '../utils/url.js';
@@ -18,6 +19,7 @@ export async function scrape(options) {
     timeout,
     assets: downloadAssetsFlag,
     singlePage,
+    noAnimations,
     viewport,
     logger,
   } = options;
@@ -63,10 +65,21 @@ export async function scrape(options) {
         limit(async () => {
           try {
             const page = await browser.newPage();
+
+            if (!noAnimations) {
+              await setupAnimationCapture(page);
+            }
+
             const html = await renderPage(page, pageUrl, { viewport, timeout, logger });
+
+            let animData = null;
+            if (!noAnimations) {
+              animData = await captureAnimations(page, logger);
+            }
+
             await page.close();
 
-            const { cleanedHtml, discoveredAssets } = cleanHtml(html, pageUrl, url);
+            const { cleanedHtml, discoveredAssets } = cleanHtml(html, pageUrl, url, animData);
 
             // Collect assets
             for (const [assetUrl, assetInfo] of discoveredAssets) {
