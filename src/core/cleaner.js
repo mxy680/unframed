@@ -22,8 +22,9 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     }
   });
 
-  // 3a. Mark FAQ accordion elements with data-uf-* before stripping data-framer-*
+  // 3a. Mark interactive elements with data-uf-* before stripping data-framer-*
   markFaqElements($);
+  markHeroImageWrapper($);
 
   // 3b. Strip data-framer-* and data-redirect-timezone attributes
   $('*').each((_, el) => {
@@ -205,6 +206,22 @@ function markFaqElements($) {
   });
 }
 
+function markHeroImageWrapper($) {
+  // In Framer, the hero section contains a wrapper div around the hero image
+  // that has a scroll-linked 3D perspective animation. Mark it before data-framer-*
+  // attributes are stripped so the interactivity script can target it.
+  $('[data-framer-name="hero"], [data-framer-name="Hero"]').each((_, hero) => {
+    $(hero).find('[data-framer-name="wrapper"]').each((_, wrapper) => {
+      const $wrapper = $(wrapper);
+      // The image wrapper contains an img but does NOT have data-framer-appear-id
+      // (the text wrapper has the appear animation, the image wrapper has the scroll tilt)
+      if ($wrapper.find('img').length > 0 && !$wrapper.attr('data-framer-appear-id')) {
+        $wrapper.attr('data-uf-hero-image', '');
+      }
+    });
+  });
+}
+
 function injectInteractivityScript($) {
   const hasFaq = $('[data-uf-faq-item]').length > 0;
 
@@ -265,7 +282,7 @@ function injectInteractivityScript($) {
 
   /* Scroll-reveal animations */
   var style = document.createElement('style');
-  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; } @keyframes uf-hero-pop { 0% { opacity: 0; transform: scale(0.5); } 50% { opacity: 1; transform: scale(1.04); } 75% { transform: scale(0.98); } 100% { opacity: 1; transform: scale(1); } } .uf-hero-pop { opacity: 0; transform: scale(0.5); animation: uf-hero-pop 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }';
+  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; }';
   document.head.appendChild(style);
   var sections = document.querySelectorAll('[class*="framer-"] > [class*="framer-"]');
   var targets = [];
@@ -288,20 +305,34 @@ function injectInteractivityScript($) {
     }, { threshold: 0.1 });
     targets.forEach(function(el) { observer.observe(el); });
   }
-  /* Hero image pop-in animation — fires on page load with delay */
-  window.addEventListener('load', function() {
-    document.querySelectorAll('img').forEach(function(img) {
-      var rect = img.getBoundingClientRect();
-      if (rect.width > 500 && rect.top > window.innerHeight * 0.15 && rect.top < window.innerHeight * 1.5) {
-        var wrapper = img.parentElement;
-        if (wrapper && !wrapper.classList.contains('uf-hero-pop')) {
-          wrapper.style.opacity = '0';
-          wrapper.style.transform = 'scale(0.5)';
-          setTimeout(function() { wrapper.classList.add('uf-hero-pop'); }, 300);
+
+  /* Hero image 3D perspective tilt — flattens as user scrolls down */
+  var heroImg = document.querySelector('[data-uf-hero-image]');
+  if (heroImg) {
+    var vh = window.innerHeight;
+    var absTop = heroImg.getBoundingClientRect().top + window.scrollY;
+    var startFrac = absTop / vh;
+    var endFrac = 0.2;
+    var range = startFrac - endFrac;
+    if (range > 0) {
+      var maxRotate = 14;
+      var minScale = 0.94;
+      heroImg.style.willChange = 'transform';
+      function updateTilt() {
+        var frac = (absTop - window.scrollY) / vh;
+        var p = Math.min(1, Math.max(0, (startFrac - frac) / range));
+        if (p >= 1) {
+          heroImg.style.transform = '';
+        } else {
+          var r = (maxRotate * (1 - p)).toFixed(1);
+          var s = (minScale + (1 - minScale) * p).toFixed(4);
+          heroImg.style.transform = 'perspective(1200px) scale(' + s + ') rotateX(' + r + 'deg)';
         }
       }
-    });
-  });
+      updateTilt();
+      window.addEventListener('scroll', updateTilt, { passive: true });
+    }
+  }
 
   /* Smooth scroll for anchor links */
   document.querySelectorAll('a[href^="#"]').forEach(function(a) {
