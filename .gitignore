@@ -2,4 +2,7 @@ node_modules/
 unframed-output/
 *.log
 *.png
+*.jpeg
+*.jpg
 .DS_Store
+.playwright-mcp/
