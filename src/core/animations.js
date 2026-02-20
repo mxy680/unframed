@@ -532,9 +532,8 @@ async function captureAppears(page, logger) {
       }
     }
 
-    // Set data-uf-appear attributes on live DOM
+    // Set data-uf-appear attributes on live DOM and strip conflicting inline styles
     await page.evaluate((appearsData) => {
-      // Map from candidate id to appear index
       const captures = window.__ufAppearCaptures;
       if (!captures) return;
 
@@ -543,12 +542,26 @@ async function captureAppears(page, logger) {
         if (!data.appeared) continue;
         const el = document.querySelector(`[data-uf-appear-candidate="${data.id}"]`);
         if (el) {
-          // Check if this element actually had meaningful changes
           const opDiff = data.initialOpacity !== data.finalOpacity;
           const tDiff = data.initialTransform !== data.finalTransform;
           if (opDiff || tDiff) {
             el.setAttribute('data-uf-appear', String(appearIdx));
             appearIdx++;
+
+            // Strip inline opacity/transform so our CSS rule controls initial state.
+            // Framer leaves inline "opacity: 1; transform: none;" which overrides
+            // the [data-uf-appear] { opacity: 0 } CSS rule.
+            const style = el.getAttribute('style') || '';
+            const cleaned = style
+              .replace(/opacity:\s*[^;]+;?\s*/g, '')
+              .replace(/transform:\s*[^;]+;?\s*/g, '')
+              .replace(/will-change:\s*[^;]+;?\s*/g, '')
+              .trim();
+            if (cleaned) {
+              el.setAttribute('style', cleaned);
+            } else {
+              el.removeAttribute('style');
+            }
           }
         }
       }
