@@ -22,7 +22,10 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     }
   });
 
-  // 3. Strip data-framer-* and data-redirect-timezone attributes
+  // 3a. Mark FAQ accordion elements with data-uf-* before stripping data-framer-*
+  markFaqElements($);
+
+  // 3b. Strip data-framer-* and data-redirect-timezone attributes
   $('*').each((_, el) => {
     const attribs = $(el).attr();
     if (attribs) {
@@ -141,6 +144,9 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     $('head').prepend('<meta name="viewport" content="width=device-width, initial-scale=1">');
   }
 
+  // 9. Inject interactivity script (accordion toggle + scroll animations)
+  injectInteractivityScript($);
+
   return {
     cleanedHtml: $.html(),
     discoveredAssets,
@@ -174,6 +180,101 @@ function extractUrlsFromCss(css) {
     urls.push(match[1]);
   }
   return urls;
+}
+
+function markFaqElements($) {
+  // Framer expanded FAQ items have data-framer-name="Open"
+  // Structure: Open > wrapper(pm3del) > [header-row(retxf7), answer-row(1lvqxd3)]
+  $('[data-framer-name="Open"]').each((_, el) => {
+    const $item = $(el);
+    $item.attr('data-uf-faq-item', '');
+
+    // The first wrapper child contains header + answer as siblings
+    const $outerWrapper = $item.children().first();
+    if ($outerWrapper.children().length >= 2) {
+      $outerWrapper.children().eq(0).attr('data-uf-faq-header', '');
+      $outerWrapper.children().eq(1).attr('data-uf-faq-answer', '');
+    }
+
+    // Mark the arrow for rotation
+    $item.find('[data-framer-name="arrow"]').attr('data-uf-faq-arrow', '');
+  });
+}
+
+function injectInteractivityScript($) {
+  const hasFaq = $('[data-uf-faq-item]').length > 0;
+
+  const script = `
+<script>
+(function() {
+  ${hasFaq ? `/* Accordion toggle for FAQ components */
+  document.querySelectorAll('[data-uf-faq-item]').forEach(function(item) {
+    var answer = item.querySelector('[data-uf-faq-answer]');
+    if (!answer) return;
+    /* Start collapsed */
+    var answerHeight = answer.scrollHeight;
+    answer.style.overflow = 'hidden';
+    answer.style.transition = 'max-height 0.3s ease, opacity 0.3s ease';
+    answer.style.maxHeight = '0px';
+    answer.style.opacity = '0';
+    var expanded = false;
+    var arrow = item.querySelector('[data-uf-faq-arrow]');
+    if (arrow) {
+      arrow.style.transition = 'transform 0.3s ease';
+    }
+    item.style.cursor = 'pointer';
+    item.addEventListener('click', function() {
+      expanded = !expanded;
+      if (expanded) {
+        answerHeight = answer.scrollHeight;
+        answer.style.maxHeight = answerHeight + 'px';
+        answer.style.opacity = '1';
+        if (arrow) arrow.style.transform = 'rotate(90deg)';
+      } else {
+        answer.style.maxHeight = '0px';
+        answer.style.opacity = '0';
+        if (arrow) arrow.style.transform = 'rotate(0deg)';
+      }
+    });
+  });` : ''}
+
+  /* Scroll-reveal animations */
+  var style = document.createElement('style');
+  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; }';
+  document.head.appendChild(style);
+  var sections = document.querySelectorAll('[class*="framer-"] > [class*="framer-"]');
+  var targets = [];
+  sections.forEach(function(el) {
+    if (el.getBoundingClientRect().top > window.innerHeight * 0.5) {
+      el.classList.add('uf-reveal');
+      targets.push(el);
+    }
+  });
+  if (targets.length > 0 && 'IntersectionObserver' in window) {
+    var observer = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('uf-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1 });
+    targets.forEach(function(el) { observer.observe(el); });
+  }
+
+  /* Smooth scroll for anchor links */
+  document.querySelectorAll('a[href^="#"]').forEach(function(a) {
+    a.addEventListener('click', function(e) {
+      var target = document.querySelector(a.getAttribute('href'));
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+  });
+})();
+</script>`;
+  $('body').append(script);
 }
 
 function removeFramerComments($) {

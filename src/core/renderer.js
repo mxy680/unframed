@@ -31,8 +31,35 @@ export async function renderPage(page, url, { viewport, timeout, logger }) {
     );
   });
 
+  // Expand all Framer accordion/FAQ items to capture answer content
+  await expandAccordions(page);
+
   const html = await page.content();
   return html;
+}
+
+async function expandAccordions(page) {
+  // Framer accordion items use data-framer-name="Close" for collapsed state.
+  // Must use Puppeteer's native click (not page.evaluate el.click()) because
+  // Framer's React synthetic event handlers don't fire from JS-dispatched clicks.
+  // Must re-query each iteration because React replaces DOM nodes on state change,
+  // invalidating previously-collected ElementHandles.
+  let expanded = 0;
+  const MAX = 50; // Safety limit
+  while (expanded < MAX) {
+    const item = await page.$('[data-framer-name="Close"]');
+    if (!item) break;
+    try {
+      await item.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await new Promise(r => setTimeout(r, 200));
+      await item.click();
+      await new Promise(r => setTimeout(r, 500));
+      expanded++;
+    } catch {
+      // Element might have been removed during React re-render
+      break;
+    }
+  }
 }
 
 async function autoScroll(page) {
