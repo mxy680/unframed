@@ -265,7 +265,7 @@ function injectInteractivityScript($) {
 
   /* Scroll-reveal animations */
   var style = document.createElement('style');
-  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; } .uf-hero-reveal { opacity: 0; transform: translateY(60px) scale(0.95); transition: opacity 0.8s ease, transform 0.8s ease; } .uf-hero-reveal.uf-visible { opacity: 1; transform: none; }';
+  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; } @keyframes uf-hero-pop { 0% { opacity: 0; transform: scale(0.5); } 50% { opacity: 1; transform: scale(1.04); } 75% { transform: scale(0.98); } 100% { opacity: 1; transform: scale(1); } } .uf-hero-pop { opacity: 0; transform: scale(0.5); animation: uf-hero-pop 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }';
   document.head.appendChild(style);
   var sections = document.querySelectorAll('[class*="framer-"] > [class*="framer-"]');
   var targets = [];
@@ -287,20 +287,21 @@ function injectInteractivityScript($) {
       });
     }, { threshold: 0.1 });
     targets.forEach(function(el) { observer.observe(el); });
-    /* Hero images — defer until images load so dimensions are known */
-    window.addEventListener('load', function() {
-      document.querySelectorAll('img').forEach(function(img) {
-        var rect = img.getBoundingClientRect();
-        if (rect.width > 500 && rect.top > window.innerHeight * 0.3 && rect.top < window.innerHeight * 1.5) {
-          var wrapper = img.parentElement;
-          if (wrapper && !wrapper.classList.contains('uf-reveal') && !wrapper.classList.contains('uf-hero-reveal')) {
-            wrapper.classList.add('uf-hero-reveal');
-            observer.observe(wrapper);
-          }
-        }
-      });
-    });
   }
+  /* Hero image pop-in animation — fires on page load with delay */
+  window.addEventListener('load', function() {
+    document.querySelectorAll('img').forEach(function(img) {
+      var rect = img.getBoundingClientRect();
+      if (rect.width > 500 && rect.top > window.innerHeight * 0.15 && rect.top < window.innerHeight * 1.5) {
+        var wrapper = img.parentElement;
+        if (wrapper && !wrapper.classList.contains('uf-hero-pop')) {
+          wrapper.style.opacity = '0';
+          wrapper.style.transform = 'scale(0.5)';
+          setTimeout(function() { wrapper.classList.add('uf-hero-pop'); }, 300);
+        }
+      }
+    });
+  });
 
   /* Smooth scroll for anchor links */
   document.querySelectorAll('a[href^="#"]').forEach(function(a) {
