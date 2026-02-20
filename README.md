@@ -1,17 +1,35 @@
+<div align="center">
+
 # unframed
 
-Export any Framer site to static HTML with a single command.
+**Export any Framer site to static HTML with a single command.**
+
+[![npm version](https://img.shields.io/npm/v/unframed?color=cb3837&label=npm&logo=npm&logoColor=white)](https://www.npmjs.com/package/unframed)
+[![license](https://img.shields.io/npm/l/unframed?color=blue)](https://github.com/mxy680/unframed/blob/main/LICENSE)
+[![node](https://img.shields.io/node/v/unframed?color=339933&logo=node.js&logoColor=white)](https://nodejs.org)
+
+</div>
+
+---
+
+Framer doesn't let you export your site. **unframed** fixes that.
+
+It renders every page in headless Chrome, captures the full DOM after Framer's runtime has finished, strips the Framer badge, and writes static HTML files you can host anywhere.
+
+The output is a pixel-perfect copy — all styles, fonts, images, and animations are preserved exactly as they appear on the live site.
+
+## Quick Start
 
 ```bash
 npx unframed https://your-site.framer.website
 ```
 
-Renders every page in headless Chrome, captures the full DOM, strips the Framer badge, and writes static HTML files you can host anywhere.
+That's it. Your site is now in `./unframed-output/`.
 
 ## Usage
 
 ```bash
-# Export entire site
+# Export entire site (auto-discovers pages via sitemap)
 npx unframed https://example.framer.website
 
 # Custom output directory
@@ -31,23 +49,25 @@ npx unframed https://example.framer.website --verbose
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `<url>` | — | Framer site URL (required) |
+| `<url>` | — | Framer site URL *(required)* |
 | `-o, --output <dir>` | `./unframed-output` | Output directory |
 | `-c, --concurrency <n>` | `3` | Max concurrent page renders |
 | `-t, --timeout <ms>` | `120000` | Per-page timeout |
-| `--single-page` | `false` | Only convert the given URL |
-| `--viewport <WxH>` | `1440x1024` | Browser viewport |
-| `--verbose` | `false` | Debug logging |
+| `--single-page` | — | Only convert the given URL |
+| `--viewport <WxH>` | `1440x1024` | Browser viewport size |
+| `--verbose` | — | Enable debug logging |
 
 ## How It Works
 
-1. **Discover pages** — fetches `/sitemap.xml`, falls back to crawling homepage links
-2. **Render** — opens each page in headless Chrome, waits for full render
-3. **Capture** — grabs the complete rendered DOM exactly as the browser sees it
-4. **Clean** — strips only the Framer badge and editor bar
-5. **Rewrite links** — internal navigation rewritten for static hosting
+```
+URL → Discover Pages → Render in Chrome → Capture DOM → Strip Badge → Rewrite Links → Static HTML
+```
 
-The output is a pixel-perfect copy of your Framer site. All styles, fonts, images, and animations are preserved because the HTML is captured after Framer's runtime has fully rendered everything.
+1. **Discover** — Fetches `/sitemap.xml` to find all pages. Falls back to crawling homepage links.
+2. **Render** — Opens each page in headless Chrome and waits for Framer to fully render.
+3. **Capture** — Grabs `document.documentElement.outerHTML` — the complete rendered DOM, as-is.
+4. **Clean** — Strips only the Framer badge and editor bar. Everything else stays untouched.
+5. **Rewrite** — Internal navigation links are rewritten for static file hosting.
 
 ## Output
 
@@ -58,20 +78,23 @@ unframed-output/
 │   └── index.html
 └── blog/
     ├── index.html
-    └── post-1/
+    └── my-post/
         └── index.html
 ```
 
-## Notes
+Each page is a self-contained HTML file. Deploy the folder to any static host — Vercel, Netlify, Cloudflare Pages, GitHub Pages, or your own server.
 
-- Images and fonts still reference Framer's CDN — no assets are downloaded
-- Framer's JavaScript is kept intact, so animations and interactions work
-- The first run downloads Chromium (~170MB) via Puppeteer, then it's cached
+## Good to Know
+
+- **Images & fonts** still load from Framer's CDN — nothing is downloaded locally
+- **Animations & interactions** work because Framer's JavaScript is preserved
+- **First run** downloads Chromium (~170MB) via Puppeteer — subsequent runs are instant
+- Works with **custom domains** and `*.framer.website` URLs
 
 ## Requirements
 
-- Node.js >= 18
+- Node.js 18+
 
 ## License
 
-MIT
+[MIT](LICENSE)
