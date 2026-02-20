@@ -231,32 +231,41 @@ function injectInteractivityScript($) {
   document.querySelectorAll('a, button, [data-uf-faq-item]').forEach(function(el) {
     var s = window.getComputedStyle(el);
     var shadow = s.boxShadow;
-    if (!shadow || shadow === 'none') return;
-    /* Parse the shadow offset to calculate hover reduction */
-    var m = shadow.match(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px/);
-    if (!m) return;
-    var ox = parseFloat(m[1]);
-    var oy = parseFloat(m[2]);
-    if (ox === 0 && oy === 0) return;
-    var hx = Math.round(ox / 2);
-    var hy = Math.round(oy / 2);
-    var dx = ox - hx;
-    var dy = oy - hy;
-    var hoverShadow = shadow.replace(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px/, hx + 'px ' + hy + 'px');
-    el.style.transition = 'box-shadow 0.15s ease, transform 0.15s ease';
-    el.addEventListener('mouseenter', function() {
-      el.style.boxShadow = hoverShadow;
-      el.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
-    });
-    el.addEventListener('mouseleave', function() {
-      el.style.boxShadow = shadow;
-      el.style.transform = '';
-    });
+    if (shadow && shadow !== 'none') {
+      var m = shadow.match(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px/);
+      if (m) {
+        var ox = parseFloat(m[1]);
+        var oy = parseFloat(m[2]);
+        if (ox !== 0 || oy !== 0) {
+          var hx = Math.round(ox / 2);
+          var hy = Math.round(oy / 2);
+          var dx = ox - hx;
+          var dy = oy - hy;
+          var hoverShadow = shadow.replace(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px/, hx + 'px ' + hy + 'px');
+          el.style.transition = 'box-shadow 0.15s ease, transform 0.15s ease';
+          el.addEventListener('mouseenter', function() {
+            el.style.boxShadow = hoverShadow;
+            el.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+          });
+          el.addEventListener('mouseleave', function() {
+            el.style.boxShadow = shadow;
+            el.style.transform = '';
+          });
+          return; /* Already has shadow hover, skip opacity hover */
+        }
+      }
+    }
+    /* Opacity hover for links/buttons without box-shadow */
+    if (el.tagName === 'A' || el.tagName === 'BUTTON') {
+      el.style.transition = (el.style.transition ? el.style.transition + ', ' : '') + 'opacity 0.15s ease';
+      el.addEventListener('mouseenter', function() { el.style.opacity = '0.5'; });
+      el.addEventListener('mouseleave', function() { el.style.opacity = ''; });
+    }
   });
 
   /* Scroll-reveal animations */
   var style = document.createElement('style');
-  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; }';
+  style.textContent = '.uf-reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; } .uf-reveal.uf-visible { opacity: 1; transform: none; } .uf-hero-reveal { opacity: 0; transform: translateY(60px) scale(0.95); transition: opacity 0.8s ease, transform 0.8s ease; } .uf-hero-reveal.uf-visible { opacity: 1; transform: none; }';
   document.head.appendChild(style);
   var sections = document.querySelectorAll('[class*="framer-"] > [class*="framer-"]');
   var targets = [];
@@ -268,7 +277,7 @@ function injectInteractivityScript($) {
       targets.push(el);
     }
   });
-  if (targets.length > 0 && 'IntersectionObserver' in window) {
+  if ('IntersectionObserver' in window) {
     var observer = new IntersectionObserver(function(entries) {
       entries.forEach(function(entry) {
         if (entry.isIntersecting) {
@@ -278,6 +287,19 @@ function injectInteractivityScript($) {
       });
     }, { threshold: 0.1 });
     targets.forEach(function(el) { observer.observe(el); });
+    /* Hero images — defer until images load so dimensions are known */
+    window.addEventListener('load', function() {
+      document.querySelectorAll('img').forEach(function(img) {
+        var rect = img.getBoundingClientRect();
+        if (rect.width > 500 && rect.top > window.innerHeight * 0.3 && rect.top < window.innerHeight * 1.5) {
+          var wrapper = img.parentElement;
+          if (wrapper && !wrapper.classList.contains('uf-reveal') && !wrapper.classList.contains('uf-hero-reveal')) {
+            wrapper.classList.add('uf-hero-reveal');
+            observer.observe(wrapper);
+          }
+        }
+      });
+    });
   }
 
   /* Smooth scroll for anchor links */
