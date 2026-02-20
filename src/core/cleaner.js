@@ -124,8 +124,12 @@ export function cleanHtml(html, pageUrl, baseUrl) {
     }
   });
 
-  // 6. Remove Framer SVG sprite container (hidden, adds to page height)
-  $('#svg-templates').remove();
+  // 6. Ensure SVG sprite container stays hidden (icons reference it via <use>)
+  const $svgTemplates = $('#svg-templates');
+  if ($svgTemplates.length) {
+    $svgTemplates.attr('style', 'position:absolute;overflow:hidden;width:0;height:0;z-index:0;contain:strict');
+    $svgTemplates.attr('aria-hidden', 'true');
+  }
 
   // 7. Clean empty wrappers (divs with no content, no attributes)
   $('div').each((_, el) => {
@@ -245,7 +249,9 @@ function injectInteractivityScript($) {
   var sections = document.querySelectorAll('[class*="framer-"] > [class*="framer-"]');
   var targets = [];
   sections.forEach(function(el) {
-    if (el.getBoundingClientRect().top > window.innerHeight * 0.5) {
+    var rect = el.getBoundingClientRect();
+    /* Only animate sizable sections below the fold, skip small inline elements */
+    if (rect.top > window.innerHeight * 0.5 && rect.height > 80) {
       el.classList.add('uf-reveal');
       targets.push(el);
     }
