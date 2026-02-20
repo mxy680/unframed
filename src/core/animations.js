@@ -438,9 +438,13 @@ async function captureHovers(page, logger) {
         }
 
         if (Object.keys(properties).length > 0) {
-          // Read actual transition from the element
+          // Read actual transition from the element — fall back if it has
+          // no real duration (e.g. "all", "all 0s ease 0s", "none 0s ease 0s")
           let transition = after.__transition || '';
-          if (!transition || transition === 'all 0s ease 0s' || transition === 'none 0s ease 0s') {
+          const hasRealDuration = /\d+\.?\d*m?s/.test(transition) &&
+            !(/^(all|none)\s+0s\b/.test(transition)) &&
+            !(/^(all|none)$/.test(transition.trim()));
+          if (!transition || !hasRealDuration) {
             transition = 'all 0.3s ease';
           }
 
